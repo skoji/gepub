@@ -44,6 +44,14 @@ jobs:
             exit 0
           fi
 
+          # The author name alone does not prove a commit is Dependabot-only:
+          # a human can push extra commits to a Dependabot branch before the squash merge.
+          unexpected=$(git diff --name-only "${tag}..HEAD" | grep -vxE 'gepub\.gemspec|Gemfile' || true)
+          if [ -n "${unexpected}" ]; then
+            echo "Changes since ${tag} touch files other than gepub.gemspec and Gemfile; leaving it to a manual release."
+            exit 0
+          fi
+
           if ! git diff "${tag}..HEAD" -- gepub.gemspec | grep -Eq '^[+-][[:space:]]*s\.add_(runtime_)?dependency'; then
             echo "No runtime dependency change since ${tag}."
             exit 0
@@ -76,7 +84,10 @@ jobs:
       - name: Ensure main has not moved since the tests ran
         run: |
           head=$(git ls-remote origin refs/heads/main | cut -f1)
-          test "${head}" = "${GITHUB_SHA}"
+          if [ "${head}" != "${GITHUB_SHA}" ]; then
+            echo "::error::main moved from ${GITHUB_SHA} to ${head} while the tests ran; not releasing from this run. A run dispatched for the newer commit handles the release; otherwise run this workflow manually."
+            exit 1
+          fi
       - name: Bump version through a pull request
         id: bump
         run: |
