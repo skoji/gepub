@@ -103,7 +103,7 @@ module GEPUB
       if File.extname(self.href) =~ /.x?html/ && @attributes['media-type'] === 'application/xhtml+xml'
         @attributes['properties'] ||= []
         parsed = Nokogiri::XML::Document.parse(@content)
-        return unless parsed.root.node_name === "html"
+        return unless parsed.root&.node_name === "html"
         ns_prefix =  parsed.namespaces.invert['http://www.w3.org/1999/xhtml']
         if ns_prefix.nil?
           prefix = ''
@@ -134,7 +134,7 @@ module GEPUB
 
     # add content data to the item.
     def add_raw_content(data)
-      @content = data
+      @content = data.dup
       if File.extname(self.href) =~ /x?html$/
         @content.force_encoding('utf-8')
       end

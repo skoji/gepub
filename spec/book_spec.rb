@@ -409,6 +409,21 @@ describe GEPUB::Book do
          expect(book).to be_instance_of GEPUB::Book
          expect(book.items.size).to eq 6
        end
+       it 'parses an EPUB with a zero-byte XHTML item' do
+         source = @fixtures_directory / 'testdata/wasteland-20120118.epub'
+         Dir.mktmpdir do |dir|
+           path = Pathname(dir) / 'empty-xhtml.epub'
+           entries = Zip::File.open(source) { |zip| zip.map { |entry| [entry.name, entry.get_input_stream.read] } }
+           Zip::OutputStream.open(path) do |out|
+             entries.each do |name, data|
+               out.put_next_entry(name)
+               out.write(name == 'EPUB/wasteland-content.xhtml' ? '' : data)
+             end
+           end
+           book = GEPUB::Book.parse(path)
+           expect(book.items['t1'].content).to eq ''
+         end
+       end
      end
     end
   end
