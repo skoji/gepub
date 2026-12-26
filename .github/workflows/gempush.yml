@@ -4,9 +4,12 @@ on:
   push:
     tags:
       - v*.*
+  workflow_dispatch:
 jobs:
   build:
     name: Build + Publish
+    # workflow_dispatch can be started from any ref; only tags may publish.
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
 
     steps:
