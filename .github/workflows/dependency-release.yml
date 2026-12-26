@@ -2,10 +2,6 @@ name: Dependency release
 
 on:
   workflow_dispatch:
-  schedule:
-    # Fallback for merges that did not dispatch this workflow.
-    # Dependabot runs at 20:00 UTC.
-    - cron: "0 22 * * *"
 
 permissions:
   contents: read

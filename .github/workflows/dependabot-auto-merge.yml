@@ -26,13 +26,19 @@ jobs:
           PR_URL: ${{github.event.pull_request.html_url}}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Trigger the dependency release check if already merged
+      - name: Trigger the dependency release check once merged
         # A merge made with GITHUB_TOKEN does not trigger push workflows, so dispatch explicitly.
         run: |
-          state=$(gh pr view "$PR_URL" --json state --jq .state)
-          if [ "$state" = "MERGED" ]; then
-            gh workflow run dependency-release.yml --ref main
-          fi
+          for i in 1 2 3 4 5 6; do
+            state=$(gh pr view "$PR_URL" --json state --jq .state)
+            if [ "$state" = "MERGED" ]; then
+              gh workflow run dependency-release.yml --ref main
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::PR was not merged in time, so the dependency release check was not triggered. Run the 'Dependency release' workflow manually after it is merged."
+          exit 1
         env:
           PR_URL: ${{github.event.pull_request.html_url}}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
