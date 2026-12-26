@@ -97,6 +97,11 @@ jobs:
             sleep 10
           done
           sha=$(gh pr view "${url}" --json mergeCommit --jq .mergeCommit.oid)
+          parent=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}" --jq '.parents[0].sha')
+          if [ "${parent}" != "${GITHUB_SHA}" ]; then
+            echo "::error::main moved before the version bump was merged (${sha} is on top of ${parent}, tested ${GITHUB_SHA}); not tagging or publishing ${VERSION}."
+            exit 1
+          fi
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
       - name: Create the tag and GitHub release
         run: |
