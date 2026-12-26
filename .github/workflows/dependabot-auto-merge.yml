@@ -5,6 +5,7 @@ permissions:
   contents: write
   pull-requests: write
   checks: read
+  actions: write
 
 jobs:
   dependabot:
@@ -24,4 +25,16 @@ jobs:
         env:
           PR_URL: ${{github.event.pull_request.html_url}}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      
+
+      - name: Trigger the dependency release check if already merged
+        # A merge made with GITHUB_TOKEN does not trigger push workflows, so dispatch explicitly.
+        run: |
+          state=$(gh pr view "$PR_URL" --json state --jq .state)
+          if [ "$state" = "MERGED" ]; then
+            gh workflow run dependency-release.yml --ref main
+          fi
+        env:
+          PR_URL: ${{github.event.pull_request.html_url}}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+

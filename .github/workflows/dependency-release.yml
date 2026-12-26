@@ -1,0 +1,111 @@
+name: Dependency release
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Fallback for merges that did not dispatch this workflow.
+    # Dependabot runs at 20:00 UTC.
+    - cron: "0 22 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check for unreleased dependency updates
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        run: |
+          echo "release=false" >> "$GITHUB_OUTPUT"
+
+          current=$(sed -n 's/.*VERSION = "\(.*\)".*/\1/p' lib/gepub/version.rb)
+          tag="v${current}"
+          if ! git rev-parse -q --verify "refs/tags/${tag}" > /dev/null; then
+            echo "Version ${current} is not tagged yet; leaving it to a manual release."
+            exit 0
+          fi
+
+          if [ -z "$(git log --format=%H "${tag}..HEAD")" ]; then
+            echo "Nothing to release since ${tag}."
+            exit 0
+          fi
+
+          # Never publish human-authored changes without a human deciding to release them.
+          others=$(git log --format=%an "${tag}..HEAD" | grep -vxF 'dependabot[bot]' || true)
+          if [ -n "${others}" ]; then
+            echo "Commits since ${tag} include non-Dependabot authors; leaving it to a manual release."
+            exit 0
+          fi
+
+          if ! git diff "${tag}..HEAD" -- gepub.gemspec | grep -Eq '^[+-][[:space:]]*s\.add_(runtime_)?dependency'; then
+            echo "No runtime dependency change since ${tag}."
+            exit 0
+          fi
+
+          IFS=. read -r major minor patch <<< "${current}"
+          next="${major}.${minor}.$((patch + 1))"
+          echo "Releasing ${next}."
+          echo "version=${next}" >> "$GITHUB_OUTPUT"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    uses: ./.github/workflows/test.yml
+
+  release:
+    name: Bump version, tag and publish
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure main has not moved since the tests ran
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          test "${head}" = "${GITHUB_SHA}"
+      - name: Bump version through a pull request
+        id: bump
+        run: |
+          # main is protected, so the bump has to go through a pull request.
+          branch="release/v${VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "${branch}"
+          sed -i "s/VERSION = \".*\"/VERSION = \"${VERSION}\"/" lib/gepub/version.rb
+          git commit -am "Bump version to ${VERSION}"
+          git push origin "${branch}"
+          url=$(gh pr create --base main --head "${branch}" \
+            --title "Bump version to ${VERSION}" \
+            --body "Automated patch release for Dependabot runtime dependency updates.")
+          for i in 1 2 3 4 5; do
+            if gh pr merge "${url}" --squash; then break; fi
+            if [ "${i}" = 5 ]; then exit 1; fi
+            sleep 10
+          done
+          sha=$(gh pr view "${url}" --json mergeCommit --jq .mergeCommit.oid)
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+      - name: Create the tag and GitHub release
+        run: |
+          gh release create "v${VERSION}" --target "${{ steps.bump.outputs.sha }}" \
+            --title "v${VERSION}" --generate-notes
+      - name: Publish the gem
+        # A tag pushed with GITHUB_TOKEN does not trigger gempush.yml, so dispatch it explicitly.
+        run: gh workflow run gempush.yml --ref "v${VERSION}"
