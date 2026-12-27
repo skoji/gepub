@@ -22,46 +22,7 @@ jobs:
         with:
           fetch-depth: 0
       - id: check
-        run: |
-          echo "release=false" >> "$GITHUB_OUTPUT"
-
-          current=$(sed -n 's/.*VERSION = "\(.*\)".*/\1/p' lib/gepub/version.rb)
-          tag="v${current}"
-          if ! git rev-parse -q --verify "refs/tags/${tag}" > /dev/null; then
-            echo "Version ${current} is not tagged yet; leaving it to a manual release."
-            exit 0
-          fi
-
-          if [ -z "$(git log --format=%H "${tag}..HEAD")" ]; then
-            echo "Nothing to release since ${tag}."
-            exit 0
-          fi
-
-          # Never publish human-authored changes without a human deciding to release them.
-          others=$(git log --format=%an "${tag}..HEAD" | grep -vxF 'dependabot[bot]' || true)
-          if [ -n "${others}" ]; then
-            echo "Commits since ${tag} include non-Dependabot authors; leaving it to a manual release."
-            exit 0
-          fi
-
-          # The author name alone does not prove a commit is Dependabot-only:
-          # a human can push extra commits to a Dependabot branch before the squash merge.
-          unexpected=$(git diff --name-only "${tag}..HEAD" | grep -vxE 'gepub\.gemspec|Gemfile' || true)
-          if [ -n "${unexpected}" ]; then
-            echo "Changes since ${tag} touch files other than gepub.gemspec and Gemfile; leaving it to a manual release."
-            exit 0
-          fi
-
-          if ! git diff "${tag}..HEAD" -- gepub.gemspec | grep -Eq '^[+-][[:space:]]*s\.add_(runtime_)?dependency'; then
-            echo "No runtime dependency change since ${tag}."
-            exit 0
-          fi
-
-          IFS=. read -r major minor patch <<< "${current}"
-          next="${major}.${minor}.$((patch + 1))"
-          echo "Releasing ${next}."
-          echo "version=${next}" >> "$GITHUB_OUTPUT"
-          echo "release=true" >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/check-dependency-release.sh
 
   test:
     needs: check
