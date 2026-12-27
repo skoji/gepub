@@ -14,7 +14,7 @@ Gem::Specification.new do |s|
 
   s.required_ruby_version = ">= 3.2"
 
-  s.files         = `git ls-files`.split("\n").reject { |f| f.match(%r{^spec/}) }
+  s.files         = `git ls-files -- lib bin LICENSE.txt README.md`.split("\n")
   s.executables   = `git ls-files -- bin/*`.split("\n").map{ |f| File.basename(f) }
   s.require_paths = ["lib"]
 
