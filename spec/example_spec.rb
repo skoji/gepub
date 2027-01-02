@@ -188,5 +188,26 @@ describe 'GEPUB usage' do
       book.generate_epub(epub_file)
       epubcheck(epub_file)
     end
+
+    it 'should generate EPUB3 with a landmark pointing to an id' do
+      book = GEPUB::Book.new
+      book.primary_identifier('http:/example.jp/bookid_in_url', 'BookID', 'URL')
+      book.language = 'en'
+      book.add_title 'landmark with id'
+
+      book.ordered do
+        item = book.add_item('text/chap1.xhtml')
+        item.add_content StringIO.new('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c1</title></head><body><h1 id="start">Chapter 1</h1><p>the first page</p></body></html>')
+        item.toc_text('Chapter 1').landmark(type: 'bodymatter', title: 'Start of Content', id: 'start')
+      end
+
+      xml = Nokogiri::XML::Document.parse book.nav_doc
+      landmarks = xml.xpath("//xmlns:nav[@epub:type='landmarks']/xmlns:ol/xmlns:li/xmlns:a")
+      expect(landmarks.map { |landmark| landmark['href'] }).to eq ['text/chap1.xhtml#start']
+
+      epub_file = @temporary_directory / 'example_test.epub'
+      book.generate_epub(epub_file)
+      epubcheck(epub_file)
+    end
   end
 end

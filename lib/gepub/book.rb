@@ -326,7 +326,7 @@ EOF
         xml_doc.ol {
           landmarks.each {
             |landmark|
-            id = landmark[:id].nil? ? "" : "##{x[:id]}"
+            id = landmark[:id].nil? ? "" : "##{landmark[:id]}"
             landmark_title = landmark[:title]
             xml_doc.li {
               xml_doc.a({'href' => landmark[:item].href + id, 'epub:type' => landmark[:type]}, landmark_title)
